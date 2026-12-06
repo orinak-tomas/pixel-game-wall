@@ -2,6 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { getUser } from "@/lib/auth";
 import { q } from "@/lib/db";
 import { currentDraftHtml, getPlot } from "@/lib/plots";
+import { logoUrl } from "@/lib/gameMeta";
 import Editor from "./Editor";
 
 export default async function EditPage({ params }: { params: Promise<{ id: string }> }) {
@@ -20,7 +21,7 @@ export default async function EditPage({ params }: { params: Promise<{ id: strin
   return (
     <main className="wide">
       <Editor
-        plot={{ id: plot.id, title: plot.title, color: plot.color, w: plot.w, h: plot.h, x: plot.x, y: plot.y, hidden: plot.hidden, liveVersionId: plot.live_version_id }}
+        plot={{ id: plot.id, title: plot.title, color: plot.color, w: plot.w, h: plot.h, x: plot.x, y: plot.y, hidden: plot.hidden, liveVersionId: plot.live_version_id, description: plot.description, categories: plot.categories, logo: logoUrl(plot.id, plot.logo_updated_at) }}
         initialMessages={messages}
         initialDraft={await currentDraftHtml(plot)}
         versions={versions}

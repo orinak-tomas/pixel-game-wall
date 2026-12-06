@@ -3,9 +3,10 @@
 import { useState } from "react";
 import { api } from "../components/api";
 
-export default function BuyCredits({ packages, stripeReady, devCredits }: { packages: number[]; stripeReady: boolean; devCredits: boolean }) {
+export default function BuyCredits({ packages, stripeReady, devCredits, need = 0 }: { packages: number[]; stripeReady: boolean; devCredits: boolean; need?: number }) {
   const [busy, setBusy] = useState<number | null>(null);
   const [error, setError] = useState("");
+  const recommended = need > 0 ? (packages.find((p) => p >= need) ?? null) : null;
 
   async function buy(eur: number) {
     setBusy(eur);
@@ -20,14 +21,29 @@ export default function BuyCredits({ packages, stripeReady, devCredits }: { pack
   }
 
   return (
-    <div className="panel">
-      <div className="row">
-        {packages.map((eur) => (
-          <button key={eur} disabled={!stripeReady || busy !== null} onClick={() => buy(eur)}>
-            {busy === eur ? "Opening…" : `${eur} credits · ${eur} €`}
-          </button>
-        ))}
+    <div>
+      <div className="packs">
+        {packages.map((eur) => {
+          const side = Math.floor(Math.sqrt(eur));
+          return (
+            <div key={eur} className={`pack panel ${eur === recommended ? "pack-rec" : ""}`}>
+              {eur === recommended && <span className="pack-badge">Covers your plot</span>}
+              <div className="pack-credits">{eur} credits</div>
+              <div className="pack-price">{eur} €</div>
+              <div className="small muted">
+                up to {eur} pixels (e.g. {side} × {side})
+                <br />or {eur * 3} AI turns
+              </div>
+              <button disabled={!stripeReady || busy !== null} onClick={() => buy(eur)} className={eur === recommended ? "" : "secondary"}>
+                {busy === eur ? "Opening…" : `Buy ${eur} €`}
+              </button>
+            </div>
+          );
+        })}
       </div>
+      {need > 0 && recommended === null && (
+        <p className="small muted">Your plot needs more than the largest pack. You can buy several packs; credits add up.</p>
+      )}
       {!stripeReady && <p className="small muted">Payments are not configured on this server yet.</p>}
       {devCredits && (
         <p className="small">

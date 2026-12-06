@@ -28,7 +28,7 @@ jobs:
   deploy:
     needs: check
     # Deploys stay off until the repository variable DEPLOY_ENABLED is set to "true".
-    if: github.event_name == 'push' && vars.DEPLOY_ENABLED == 'true'
+    if: github.event_name != 'pull_request' && vars.DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-latest
     environment: ${{ github.ref_name == 'main' && 'production' || 'test' }}
     concurrency:
