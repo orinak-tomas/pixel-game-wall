@@ -28,7 +28,46 @@ export default function Wall({ userId, balanceUnits, myPlotIds, packages }: Prop
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [plots, setPlots] = useState<WallPlot[]>([]);
-  const [view, setView] = useState<View>({ scale: 1, ox: 0, oy: 0 });
+  const [view, setViewRaw] = useState<View>({ scale: 1, ox: 0, oy: 0 });
+  const minimapRef = useRef<HTMLCanvasElement>(null);
+
+  /** Zoom limits: from "whole wall fits" up to 60 screen px per pixel. */
+  function scaleLimits() {
+    const el = wrapRef.current;
+    const fit = el ? Math.min(el.clientWidth, el.clientHeight) / WALL : 0.5;
+    return { min: fit * 0.9, max: 60 };
+  }
+
+  /** Keep the wall on screen: the middle of the view always stays over the wall. */
+  function clampView(v: View): View {
+    const el = wrapRef.current;
+    if (!el) return v;
+    const { min, max } = scaleLimits();
+    const scale = Math.min(max, Math.max(min, v.scale));
+    const W = el.clientWidth;
+    const H = el.clientHeight;
+    const clampAxis = (o: number, size: number) => {
+      const wallPx = WALL * scale;
+      if (wallPx <= size) return (size - wallPx) / 2; // whole wall visible: centre it
+      return Math.min(size / 2, Math.max(size / 2 - wallPx, o));
+    };
+    return { scale, ox: clampAxis(v.ox, W), oy: clampAxis(v.oy, H) };
+  }
+
+  function setView(next: View | ((v: View) => View)) {
+    setViewRaw((cur) => clampView(typeof next === "function" ? next(cur) : next));
+  }
+
+  /** Start zoomed in on the middle of the wall so single pixels are big enough to click. */
+  function startView(): View {
+    const el = wrapRef.current!;
+    const scale = Math.min(14, Math.max(6, el.clientWidth / 120));
+    return { scale, ox: el.clientWidth / 2 - (WALL / 2) * scale, oy: el.clientHeight / 2 - (WALL / 2) * scale };
+  }
+
+  function showAll() {
+    setView({ scale: 0, ox: 0, oy: 0 }); // clamps to the smallest zoom and centres the wall
+  }
   const [mode, setMode] = useState<"move" | "select">("select");
   const [sel, setSel] = useState<Rect | null>(null);
   const [hover, setHover] = useState<{ plot: WallPlot; sx: number; sy: number } | null>(null);
@@ -59,8 +98,7 @@ export default function Wall({ userId, balanceUnits, myPlotIds, packages }: Prop
       setMode("select");
       focusOn(saved);
     } else {
-      const s = Math.min(el.clientWidth, el.clientHeight) / WALL;
-      setView({ scale: s, ox: (el.clientWidth - WALL * s) / 2, oy: (el.clientHeight - WALL * s) / 2 });
+      setView(startView());
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -69,7 +107,7 @@ export default function Wall({ userId, balanceUnits, myPlotIds, packages }: Prop
   function focusOn(r: Rect) {
     const el = wrapRef.current;
     if (!el) return;
-    const scale = Math.min(40, Math.max(0.5, Math.min(el.clientWidth, el.clientHeight) / (Math.max(r.w, r.h) * 4)));
+    const scale = Math.min(24, Math.min(el.clientWidth, el.clientHeight) / (Math.max(r.w, r.h) * 4));
     setView({ scale, ox: el.clientWidth / 2 - (r.x + r.w / 2) * scale, oy: el.clientHeight / 2 - (r.y + r.h / 2) * scale });
   }
 
@@ -152,7 +190,7 @@ export default function Wall({ userId, balanceUnits, myPlotIds, packages }: Prop
         ctx.stroke();
       };
       const minor = view.scale >= 4 ? 1 : view.scale * 10 >= 4 ? 10 : 100;
-      drawLines(minor, "rgba(160,150,255,0.09)");
+      drawLines(minor, "rgba(160,150,255,0.13)");
       if (minor * 10 <= WALL) drawLines(minor * 10, "rgba(160,150,255,0.22)");
       ctx.strokeStyle = "rgba(160,150,255,0.45)";
       ctx.lineWidth = 2 / view.scale;
@@ -203,6 +241,46 @@ export default function Wall({ userId, balanceUnits, myPlotIds, packages }: Prop
     ctx.restore();
   }, [plots, view, sel, selBlocked, myPlotIds, mode, cursor, dragging, plotAt]);
 
+  // Minimap: the whole wall, with a frame showing where you are.
+  useEffect(() => {
+    const mm = minimapRef.current;
+    const wrap = wrapRef.current;
+    if (!mm || !wrap) return;
+    const size = 140;
+    const dpr = window.devicePixelRatio || 1;
+    mm.width = size * dpr;
+    mm.height = size * dpr;
+    const ctx = mm.getContext("2d")!;
+    ctx.setTransform(dpr * (size / WALL), 0, 0, dpr * (size / WALL), 0, 0);
+    ctx.fillStyle = "#15151d";
+    ctx.fillRect(0, 0, WALL, WALL);
+    for (const p of plots) {
+      ctx.fillStyle = p.color;
+      // Tiny plots would vanish at this scale, so draw at least ~1 minimap pixel.
+      ctx.fillRect(p.x, p.y, Math.max(p.w, 7), Math.max(p.h, 7));
+    }
+    if (sel) {
+      ctx.fillStyle = "#3ecf8e";
+      ctx.fillRect(sel.x, sel.y, Math.max(sel.w, 7), Math.max(sel.h, 7));
+    }
+    const vx = -view.ox / view.scale;
+    const vy = -view.oy / view.scale;
+    const vw = wrap.clientWidth / view.scale;
+    const vh = wrap.clientHeight / view.scale;
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = WALL / size * 1.5;
+    ctx.strokeRect(vx, vy, vw, vh);
+  }, [plots, view, sel]);
+
+  function onMinimap(e: React.PointerEvent<HTMLCanvasElement>) {
+    const r = e.currentTarget.getBoundingClientRect();
+    const wx = ((e.clientX - r.left) / r.width) * WALL;
+    const wy = ((e.clientY - r.top) / r.height) * WALL;
+    const el = wrapRef.current!;
+    const scale = Math.max(view.scale, 6);
+    setView({ scale, ox: el.clientWidth / 2 - wx * scale, oy: el.clientHeight / 2 - wy * scale });
+  }
+
   function local(e: React.PointerEvent) {
     const r = canvasRef.current!.getBoundingClientRect();
     return { sx: e.clientX - r.left, sy: e.clientY - r.top };
@@ -212,7 +290,8 @@ export default function Wall({ userId, balanceUnits, myPlotIds, packages }: Prop
     (e.target as Element).setPointerCapture(e.pointerId);
     const { sx, sy } = local(e);
     const w = toWorld(sx, sy);
-    const kind = mode === "select" && e.button === 0 && !plotAt(w.x, w.y) ? "select" : "pan";
+    const inside = w.x >= 0 && w.y >= 0 && w.x < WALL && w.y < WALL;
+    const kind = mode === "select" && e.button === 0 && inside && !plotAt(w.x, w.y) ? "select" : "pan";
     drag.current = { kind, sx, sy, wx: w.x, wy: w.y, view, moved: false };
     if (kind === "select") {
       setSel(null);
@@ -272,7 +351,7 @@ export default function Wall({ userId, balanceUnits, myPlotIds, packages }: Prop
       const sy = e.clientY - r.top;
       const factor = e.deltaY < 0 ? 1.2 : 1 / 1.2;
       setView((v) => {
-        const scale = Math.min(60, Math.max(0.2, v.scale * factor));
+        const scale = clampView({ ...v, scale: v.scale * factor }).scale;
         const wx = (sx - v.ox) / v.scale;
         const wy = (sy - v.oy) / v.scale;
         return { scale, ox: sx - wx * scale, oy: sy - wy * scale };
@@ -287,7 +366,7 @@ export default function Wall({ userId, balanceUnits, myPlotIds, packages }: Prop
     const cx = el.clientWidth / 2;
     const cy = el.clientHeight / 2;
     const w = toWorld(cx, cy);
-    const scale = Math.min(60, Math.max(0.2, view.scale * f));
+    const scale = clampView({ ...view, scale: view.scale * f }).scale;
     setView({ scale, ox: cx - w.x * scale, oy: cy - w.y * scale });
   }
 
@@ -335,7 +414,15 @@ export default function Wall({ userId, balanceUnits, myPlotIds, packages }: Prop
         <button className={mode === "move" ? "" : "secondary"} onClick={() => setMode("move")}>✥ Move</button>
         <button className="secondary" onClick={() => zoom(1.5)} aria-label="Zoom in">+</button>
         <button className="secondary" onClick={() => zoom(1 / 1.5)} aria-label="Zoom out">−</button>
+        <button className="secondary" onClick={showAll}>Whole wall</button>
       </div>
+      <canvas
+        ref={minimapRef}
+        className="minimap"
+        onPointerDown={onMinimap}
+        onPointerMove={(e) => e.buttons === 1 && onMinimap(e)}
+        title="Overview: click to jump"
+      />
       {dragging && sel && cursor && (
         <div className={`size-badge ${selBlocked ? "bad" : ""}`} style={{ left: cursor.sx + 16, top: cursor.sy + 16 }}>
           <b>{sel.w} × {sel.h}</b> = {cost.toLocaleString("en-US")} px · <b>{eur(cost)}</b>
@@ -364,7 +451,7 @@ export default function Wall({ userId, balanceUnits, myPlotIds, packages }: Prop
             <>
               <div className="buybox-title">Claim your spot</div>
               <p className="small muted" style={{ margin: "4px 0 10px" }}>
-                Drag over free pixels, or click a single pixel. Scroll to zoom. <b>1 pixel = 1 €.</b>
+                Click a pixel or drag over free pixels. Scroll to zoom, the map bottom-left jumps around the wall. <b>1 pixel = 1 €.</b>
               </p>
               <div className="small muted" style={{ marginBottom: 6 }}>Or start with a size:</div>
               <div className="presets">
