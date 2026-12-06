@@ -10,7 +10,8 @@ export const PACKAGES = [5, 10, 20, 50, 100] as const;
 
 // Custom amounts: any whole EUR amount in this range (the minimum keeps Stripe's fixed fee small).
 export const MIN_PURCHASE_EUR = 5;
-export const MAX_PURCHASE_EUR = 2000;
+// High enough to cover the largest plot (MAX_PLOT_PIXELS credits at the top bonus).
+export const MAX_PURCHASE_EUR = 200_000;
 
 // Bonus credits by amount paid, highest tier first: 10 EUR -> 11 credits, 20 -> 23, 50 -> 60, 100 -> 125.
 export const BONUS_TIERS: readonly { minEur: number; percent: number }[] = [

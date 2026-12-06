@@ -47,7 +47,7 @@ export default function BuyCredits({ packages, stripeReady, testPayments = false
 
   return (
     <div>
-      {need > 0 && (
+      {need > 0 && creditsForEur(needEur) >= need && (
         <div className="panel pack pack-rec" style={{ marginBottom: 16 }}>
           <span className="pack-badge">Exactly for your plot</span>
           <div className="pack-credits">
@@ -93,7 +93,7 @@ export default function BuyCredits({ packages, stripeReady, testPayments = false
             step={1}
             value={custom}
             onChange={(e) => setCustom(e.target.value)}
-            style={{ width: 90 }}
+            style={{ width: 120 }}
           />
           €
         </label>
