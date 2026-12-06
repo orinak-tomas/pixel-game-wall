@@ -45,6 +45,10 @@ Set `ANTHROPIC_API_KEY` (from console.anthropic.com), or on your own machine run
 
 Put your email in `ADMIN_EMAILS` to get `/admin`: open reports, take games down or restore them, payments total and AI token use for the last 30 days.
 
+## Deploy
+
+A VPS with Docker and Caddy, deployed by GitHub Actions: `dev` goes to test, `main` goes to production. Setup steps are in [deploy/README.md](deploy/README.md).
+
 ## How it is built
 
 | Part | Where |

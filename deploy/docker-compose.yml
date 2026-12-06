@@ -1,0 +1,35 @@
+# One copy of this file runs per environment, in /opt/pixel-game-wall/<env>/ on the VPS.
+# The deploy workflow sets IMAGE and APP_PORT in .env next to this file.
+name: pgw-${DEPLOY_ENV}
+
+services:
+  app:
+    image: ${IMAGE}
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://wall:${POSTGRES_PASSWORD}@db:5432/pixelwall
+    ports:
+      # Only Caddy on the same machine can reach the app.
+      - "127.0.0.1:${APP_PORT}:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: wall
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: pixelwall
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wall -d pixelwall"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  pgdata:

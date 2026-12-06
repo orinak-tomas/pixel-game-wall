@@ -1,0 +1,118 @@
+name: CI and deploy
+
+# Pull requests and pushes run the checks.
+# Push to dev  -> deploy to the "test" environment.
+# Push to main -> deploy to the "production" environment.
+on:
+  pull_request:
+  push:
+    branches: [dev, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npm run build
+
+  deploy:
+    needs: check
+    # Deploys stay off until the repository variable DEPLOY_ENABLED is set to "true".
+    if: github.event_name == 'push' && vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment: ${{ github.ref_name == 'main' && 'production' || 'test' }}
+    concurrency:
+      group: deploy-${{ github.ref_name }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: write
+    env:
+      DEPLOY_ENV: ${{ github.ref_name == 'main' && 'prod' || 'test' }}
+      IMAGE: ghcr.io/${{ github.repository }}:${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ env.IMAGE }}
+            ghcr.io/${{ github.repository }}:${{ env.DEPLOY_ENV }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Set up SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          if [ -n "$SSH_KNOWN_HOSTS" ]; then
+            printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          else
+            ssh-keyscan -H "$SSH_HOST" > ~/.ssh/known_hosts
+          fi
+
+      - name: Write environment file
+        env:
+          APP_ENV_FILE: ${{ secrets.APP_ENV_FILE }}
+          APP_PORT: ${{ vars.APP_PORT }}
+        run: |
+          printf '%s\n' "$APP_ENV_FILE" > deploy/.env
+          {
+            echo "DEPLOY_ENV=$DEPLOY_ENV"
+            echo "IMAGE=$IMAGE"
+            echo "APP_PORT=$APP_PORT"
+            echo "NODE_ENV=production"
+          } >> deploy/.env
+
+      - name: Deploy on the VPS
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          APP_PORT: ${{ vars.APP_PORT }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          DIR=/opt/pixel-game-wall/$DEPLOY_ENV
+          SSH="ssh -i ~/.ssh/id_deploy $SSH_USER@$SSH_HOST"
+          scp -i ~/.ssh/id_deploy deploy/docker-compose.yml deploy/.env "$SSH_USER@$SSH_HOST:$DIR/"
+          $SSH "chmod 600 $DIR/.env"
+          printf '%s' "$GHCR_TOKEN" | $SSH "docker login ghcr.io -u ${{ github.actor }} --password-stdin"
+          $SSH "cd $DIR && docker compose pull app && docker compose up -d --remove-orphans"
+          $SSH "docker logout ghcr.io; docker image prune -f >/dev/null"
+          # Wait for the app to answer.
+          for i in $(seq 1 30); do
+            if $SSH "curl -fsS -o /dev/null http://127.0.0.1:$APP_PORT/"; then
+              echo "Deployed $IMAGE to $DEPLOY_ENV"; exit 0
+            fi
+            sleep 3
+          done
+          echo "The app did not come up. Recent logs:"
+          $SSH "cd $DIR && docker compose logs --tail 80 app"
+          exit 1
+
+      - name: Clean up
+        if: always()
+        run: rm -f ~/.ssh/id_deploy deploy/.env
