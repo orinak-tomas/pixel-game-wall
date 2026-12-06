@@ -22,7 +22,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx tsc --noEmit
+      # next build also type-checks the code.
       - run: npm run build
 
   deploy:
