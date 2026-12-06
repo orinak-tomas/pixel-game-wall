@@ -10,36 +10,104 @@ type WallPlot = { id: number; x: number; y: number; w: number; h: number; title:
 type Rect = { x: number; y: number; w: number; h: number };
 type View = { scale: number; ox: number; oy: number }; // screen = world * scale + offset
 
-type Props = { userId: number | null; balanceUnits: number; myPlotIds: number[] };
+type Props = { userId: number | null; balanceUnits: number; myPlotIds: number[]; packages: number[] };
+
+const PENDING_KEY = "pgw:pendingSelection";
+const PRESETS = [1, 3, 5, 10];
+
+function eur(n: number) {
+  return `${n.toLocaleString("en-US")} €`;
+}
 
 function overlaps(a: Rect, b: Rect) {
   return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 }
 
-export default function Wall({ userId, balanceUnits, myPlotIds }: Props) {
+export default function Wall({ userId, balanceUnits, myPlotIds, packages }: Props) {
   const router = useRouter();
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [plots, setPlots] = useState<WallPlot[]>([]);
   const [view, setView] = useState<View>({ scale: 1, ox: 0, oy: 0 });
-  const [mode, setMode] = useState<"move" | "select">("move");
+  const [mode, setMode] = useState<"move" | "select">("select");
   const [sel, setSel] = useState<Rect | null>(null);
   const [hover, setHover] = useState<{ plot: WallPlot; sx: number; sy: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [cursor, setCursor] = useState<{ sx: number; sy: number; wx: number; wy: number } | null>(null);
+  const [dragging, setDragging] = useState(false);
   const drag = useRef<{ kind: "pan" | "select"; sx: number; sy: number; wx: number; wy: number; view: View; moved: boolean } | null>(null);
 
   useEffect(() => {
     api<{ plots: WallPlot[] }>("/api/plots").then((d) => setPlots(d.plots)).catch(() => {});
   }, []);
 
-  // Fit the wall into the box on first render.
+  // Fit the wall into the box on first render, or zoom to a selection saved before sign-in / checkout.
   useEffect(() => {
     const el = wrapRef.current;
     if (!el) return;
-    const s = Math.min(el.clientWidth, el.clientHeight) / WALL;
-    setView({ scale: s, ox: (el.clientWidth - WALL * s) / 2, oy: (el.clientHeight - WALL * s) / 2 });
+    let saved: Rect | null = null;
+    try {
+      const raw = localStorage.getItem(PENDING_KEY);
+      if (raw) {
+        const r = JSON.parse(raw) as Rect;
+        if ([r.x, r.y, r.w, r.h].every(Number.isInteger) && r.w > 0 && r.h > 0 && r.x + r.w <= WALL && r.y + r.h <= WALL) saved = r;
+      }
+    } catch {}
+    if (saved) {
+      setSel(saved);
+      setMode("select");
+      focusOn(saved);
+    } else {
+      const s = Math.min(el.clientWidth, el.clientHeight) / WALL;
+      setView({ scale: s, ox: (el.clientWidth - WALL * s) / 2, oy: (el.clientHeight - WALL * s) / 2 });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  /** Zoom so a rectangle fills a comfortable part of the view. */
+  function focusOn(r: Rect) {
+    const el = wrapRef.current;
+    if (!el) return;
+    const scale = Math.min(40, Math.max(0.5, Math.min(el.clientWidth, el.clientHeight) / (Math.max(r.w, r.h) * 4)));
+    setView({ scale, ox: el.clientWidth / 2 - (r.x + r.w / 2) * scale, oy: el.clientHeight / 2 - (r.y + r.h / 2) * scale });
+  }
+
+  /** The free square of size n closest to the middle of the current view. */
+  function findFree(n: number): Rect | null {
+    const el = wrapRef.current!;
+    const c = { x: (el.clientWidth / 2 - view.ox) / view.scale, y: (el.clientHeight / 2 - view.oy) / view.scale };
+    const cx = Math.round(Math.min(WALL - n, Math.max(0, c.x - n / 2)));
+    const cy = Math.round(Math.min(WALL - n, Math.max(0, c.y - n / 2)));
+    const step = Math.max(1, n);
+    for (let ring = 0; ring <= Math.ceil(WALL / step); ring++) {
+      for (let dx = -ring; dx <= ring; dx++) {
+        for (let dy = -ring; dy <= ring; dy++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring) continue;
+          const r = { x: cx + dx * step, y: cy + dy * step, w: n, h: n };
+          if (r.x < 0 || r.y < 0 || r.x + n > WALL || r.y + n > WALL) continue;
+          if (!plots.some((p) => overlaps(p, r))) return r;
+        }
+      }
+    }
+    return null;
+  }
+
+  function preset(n: number) {
+    const r = findFree(n);
+    setError("");
+    if (!r) {
+      setError(`No free ${n} × ${n} spot left.`);
+      return;
+    }
+    setMode("select");
+    setSel(r);
+    focusOn(r);
+  }
+
+  function savePending() {
+    if (sel) localStorage.setItem(PENDING_KEY, JSON.stringify(sel));
+  }
 
   const toWorld = useCallback(
     (sx: number, sy: number) => ({ x: (sx - view.ox) / view.scale, y: (sy - view.oy) / view.scale }),
@@ -69,17 +137,26 @@ export default function Wall({ userId, balanceUnits, myPlotIds }: Props) {
     ctx.scale(view.scale, view.scale);
     ctx.fillStyle = "#15151d";
     ctx.fillRect(0, 0, WALL, WALL);
-    if (view.scale >= 6) {
-      ctx.strokeStyle = "rgba(255,255,255,0.05)";
-      ctx.lineWidth = 1 / view.scale;
+    // Pixel grid, always visible: every pixel when zoomed in, else every 10th or 100th pixel.
+    {
       const x0 = Math.max(0, Math.floor(-view.ox / view.scale));
       const x1 = Math.min(WALL, Math.ceil((wrap.clientWidth - view.ox) / view.scale));
       const y0 = Math.max(0, Math.floor(-view.oy / view.scale));
       const y1 = Math.min(WALL, Math.ceil((wrap.clientHeight - view.oy) / view.scale));
-      ctx.beginPath();
-      for (let x = x0; x <= x1; x++) { ctx.moveTo(x, y0); ctx.lineTo(x, y1); }
-      for (let y = y0; y <= y1; y++) { ctx.moveTo(x0, y); ctx.lineTo(x1, y); }
-      ctx.stroke();
+      const drawLines = (step: number, color: string) => {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1 / view.scale;
+        ctx.beginPath();
+        for (let x = Math.ceil(x0 / step) * step; x <= x1; x += step) { ctx.moveTo(x, y0); ctx.lineTo(x, y1); }
+        for (let y = Math.ceil(y0 / step) * step; y <= y1; y += step) { ctx.moveTo(x0, y); ctx.lineTo(x1, y); }
+        ctx.stroke();
+      };
+      const minor = view.scale >= 4 ? 1 : view.scale * 10 >= 4 ? 10 : 100;
+      drawLines(minor, "rgba(160,150,255,0.09)");
+      if (minor * 10 <= WALL) drawLines(minor * 10, "rgba(160,150,255,0.22)");
+      ctx.strokeStyle = "rgba(160,150,255,0.45)";
+      ctx.lineWidth = 2 / view.scale;
+      ctx.strokeRect(0, 0, WALL, WALL);
     }
     for (const p of plots) {
       ctx.fillStyle = p.color;
@@ -112,10 +189,21 @@ export default function Wall({ userId, balanceUnits, myPlotIds }: Props) {
       ctx.lineWidth = 2 / view.scale;
       ctx.strokeRect(sel.x, sel.y, sel.w, sel.h);
     }
+    if (mode === "select" && cursor && !dragging) {
+      const px = Math.floor(cursor.wx);
+      const py = Math.floor(cursor.wy);
+      if (px >= 0 && py >= 0 && px < WALL && py < WALL && !plotAt(px + 0.5, py + 0.5)) {
+        ctx.fillStyle = "rgba(255,255,255,0.35)";
+        ctx.fillRect(px, py, 1, 1);
+        ctx.strokeStyle = "#fff";
+        ctx.lineWidth = Math.max(1 / view.scale, 0.08);
+        ctx.strokeRect(px, py, 1, 1);
+      }
+    }
     ctx.restore();
-  }, [plots, view, sel, selBlocked, myPlotIds]);
+  }, [plots, view, sel, selBlocked, myPlotIds, mode, cursor, dragging, plotAt]);
 
-  function local(e: React.PointerEvent | React.WheelEvent) {
+  function local(e: React.PointerEvent) {
     const r = canvasRef.current!.getBoundingClientRect();
     return { sx: e.clientX - r.left, sy: e.clientY - r.top };
   }
@@ -126,11 +214,16 @@ export default function Wall({ userId, balanceUnits, myPlotIds }: Props) {
     const w = toWorld(sx, sy);
     const kind = mode === "select" && e.button === 0 && !plotAt(w.x, w.y) ? "select" : "pan";
     drag.current = { kind, sx, sy, wx: w.x, wy: w.y, view, moved: false };
-    if (kind === "select") setSel(null);
+    if (kind === "select") {
+      setSel(null);
+      setDragging(true);
+    }
   }
 
   function onPointerMove(e: React.PointerEvent) {
     const { sx, sy } = local(e);
+    const cw = toWorld(sx, sy);
+    setCursor({ sx, sy, wx: cw.x, wy: cw.y });
     const d = drag.current;
     if (d) {
       if (Math.abs(sx - d.sx) + Math.abs(sy - d.sy) > 4) d.moved = true;
@@ -155,6 +248,7 @@ export default function Wall({ userId, balanceUnits, myPlotIds }: Props) {
   function onPointerUp(e: React.PointerEvent) {
     const d = drag.current;
     drag.current = null;
+    setDragging(false);
     if (!d || d.moved) return;
     const { sx, sy } = local(e);
     const w = toWorld(sx, sy);
@@ -167,13 +261,26 @@ export default function Wall({ userId, balanceUnits, myPlotIds }: Props) {
     }
   }
 
-  function onWheel(e: React.WheelEvent) {
-    const { sx, sy } = local(e);
-    const factor = e.deltaY < 0 ? 1.2 : 1 / 1.2;
-    const scale = Math.min(60, Math.max(0.2, view.scale * factor));
-    const w = toWorld(sx, sy);
-    setView({ scale, ox: sx - w.x * scale, oy: sy - w.y * scale });
-  }
+  // Wheel zoom needs a non-passive native listener, otherwise the page scrolls along with the zoom.
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const r = canvas.getBoundingClientRect();
+      const sx = e.clientX - r.left;
+      const sy = e.clientY - r.top;
+      const factor = e.deltaY < 0 ? 1.2 : 1 / 1.2;
+      setView((v) => {
+        const scale = Math.min(60, Math.max(0.2, v.scale * factor));
+        const wx = (sx - v.ox) / v.scale;
+        const wy = (sy - v.oy) / v.scale;
+        return { scale, ox: sx - wx * scale, oy: sy - wy * scale };
+      });
+    };
+    canvas.addEventListener("wheel", onWheel, { passive: false });
+    return () => canvas.removeEventListener("wheel", onWheel);
+  }, []);
 
   function zoom(f: number) {
     const el = wrapRef.current!;
@@ -190,6 +297,7 @@ export default function Wall({ userId, balanceUnits, myPlotIds }: Props) {
     setError("");
     try {
       const { id } = await api<{ id: number }>("/api/plots", sel);
+      localStorage.removeItem(PENDING_KEY);
       router.push(`/plot/${id}/edit`);
       router.refresh();
     } catch (err) {
@@ -201,7 +309,12 @@ export default function Wall({ userId, balanceUnits, myPlotIds }: Props) {
   }
 
   const cost = sel ? sel.w * sel.h : 0;
-  const balanceCredits = balanceUnits / 3;
+  const balanceCredits = Math.floor(balanceUnits / 3);
+  const missing = Math.max(0, cost - balanceCredits);
+  const pack = packages.find((p) => p >= missing) ?? null;
+  const leftoverTurns = pack === null ? 0 : balanceUnits + pack * 3 - cost * 3;
+  const hoverFree =
+    mode === "select" && cursor && !dragging && !hover && cursor.wx >= 0 && cursor.wy >= 0 && cursor.wx < WALL && cursor.wy < WALL;
 
   return (
     <div className="wall-wrap" ref={wrapRef}>
@@ -210,16 +323,30 @@ export default function Wall({ userId, balanceUnits, myPlotIds }: Props) {
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
-        onPointerLeave={() => setHover(null)}
-        onWheel={onWheel}
-        style={{ cursor: mode === "select" ? "crosshair" : "grab" }}
+        onPointerLeave={() => {
+          setHover(null);
+          setCursor(null);
+        }}
+        onContextMenu={(e) => e.preventDefault()}
+        style={{ cursor: hover ? "pointer" : mode === "select" ? "crosshair" : "grab" }}
       />
       <div className="toolbar">
-        <button className={mode === "move" ? "" : "secondary"} onClick={() => setMode("move")}>Move</button>
-        <button className={mode === "select" ? "" : "secondary"} onClick={() => setMode("select")}>Pick pixels</button>
+        <button className={mode === "select" ? "" : "secondary"} onClick={() => setMode("select")}>▦ Pick pixels</button>
+        <button className={mode === "move" ? "" : "secondary"} onClick={() => setMode("move")}>✥ Move</button>
         <button className="secondary" onClick={() => zoom(1.5)} aria-label="Zoom in">+</button>
         <button className="secondary" onClick={() => zoom(1 / 1.5)} aria-label="Zoom out">−</button>
       </div>
+      {dragging && sel && cursor && (
+        <div className={`size-badge ${selBlocked ? "bad" : ""}`} style={{ left: cursor.sx + 16, top: cursor.sy + 16 }}>
+          <b>{sel.w} × {sel.h}</b> = {cost.toLocaleString("en-US")} px · <b>{eur(cost)}</b>
+          {selBlocked && <div className="small">overlaps a taken plot</div>}
+        </div>
+      )}
+      {hoverFree && cursor && (
+        <div className="tooltip" style={{ left: cursor.sx + 14, top: cursor.sy + 14 }}>
+          Free pixel ({Math.floor(cursor.wx)}, {Math.floor(cursor.wy)}) · 1 € <span className="muted">· drag to pick more</span>
+        </div>
+      )}
       {hover && (
         <div className="tooltip" style={{ left: hover.sx + 14, top: hover.sy + 14 }}>
           <b>{hover.plot.title}</b> by {hover.plot.owner}
@@ -227,36 +354,80 @@ export default function Wall({ userId, balanceUnits, myPlotIds }: Props) {
           {hover.plot.live && hover.plot.rating_count > 0 && hover.plot.rating_avg !== null && (
             <span> · <span className="star on">★</span> {hover.plot.rating_avg.toFixed(1)}</span>
           )}
+          {hover.plot.live && <span className="muted"> · click to play</span>}
           {hover.plot.categories.length > 0 && <div className="muted small">{hover.plot.categories.join(", ")}</div>}
         </div>
       )}
       {mode === "select" && (
         <div className="panel buybox">
           {!sel ? (
-            <p className="small muted" style={{ margin: 0 }}>
-              Drag over free pixels, or click one pixel. Zoom in for small plots. 1 pixel = 1 credit.
-            </p>
+            <>
+              <div className="buybox-title">Claim your spot</div>
+              <p className="small muted" style={{ margin: "4px 0 10px" }}>
+                Drag over free pixels, or click a single pixel. Scroll to zoom. <b>1 pixel = 1 €.</b>
+              </p>
+              <div className="small muted" style={{ marginBottom: 6 }}>Or start with a size:</div>
+              <div className="presets">
+                {PRESETS.map((n) => (
+                  <button key={n} className="secondary" onClick={() => preset(n)}>
+                    {n} × {n}
+                    <span>{eur(n * n)}</span>
+                  </button>
+                ))}
+              </div>
+              {error && <div className="error">{error}</div>}
+            </>
           ) : (
             <>
-              <div>
-                <b>{sel.w} × {sel.h}</b> at ({sel.x}, {sel.y})
+              <div className="buybox-title">
+                {sel.w} × {sel.h} <span className="muted small">at ({sel.x}, {sel.y})</span>
               </div>
-              <div className="small muted">{cost} pixel{cost === 1 ? "" : "s"} = {cost} credit{cost === 1 ? "" : "s"}</div>
-              {selBlocked && <div className="error">Part of this area is taken.</div>}
+              <div className="price-line">
+                <span className="price">{eur(cost)}</span>
+                <span className="muted small">{cost.toLocaleString("en-US")} pixel{cost === 1 ? "" : "s"} = {cost.toLocaleString("en-US")} credit{cost === 1 ? "" : "s"}</span>
+              </div>
+              {selBlocked ? (
+                <div className="error">Part of this area is taken. Move or shrink your selection.</div>
+              ) : (
+                <ul className="buy-points small">
+                  <li>Your name on these pixels, nobody else can buy them</li>
+                  <li>AI builds the game you describe</li>
+                  {userId === null && <li>Credits come in packs from {packages[0]} €, leftovers pay for AI turns</li>}
+                  {userId !== null && missing > 0 && pack !== null && (
+                    <li>
+                      The {pack} € pack covers it{leftoverTurns > 0 ? ` and leaves ${leftoverTurns} AI turns` : ""}
+                    </li>
+                  )}
+                </ul>
+              )}
               <div className="row" style={{ marginTop: 10 }}>
                 {userId === null ? (
-                  <a className="btn" href="/login">Sign in to buy</a>
-                ) : cost > balanceCredits ? (
-                  <a className="btn" href="/credits">Buy credits (you have {Math.floor(balanceCredits)})</a>
+                  <a className="btn grow" href="/login?mode=signup&next=/%23wall" onClick={savePending}>Create free account to claim</a>
+                ) : missing > 0 ? (
+                  <a className="btn grow" href={`/credits?need=${missing}`} onClick={savePending}>
+                    Get credits ({balanceCredits > 0 ? `you have ${balanceCredits}, ` : ""}need {missing} more)
+                  </a>
                 ) : (
-                  <button disabled={busy || selBlocked} onClick={buy}>{busy ? "Buying…" : `Buy for ${cost} credits`}</button>
+                  <button className="grow" disabled={busy || selBlocked} onClick={buy}>{busy ? "Claiming…" : `Claim for ${cost} credit${cost === 1 ? "" : "s"}`}</button>
                 )}
-                <button className="secondary" onClick={() => setSel(null)}>Clear</button>
+                <button
+                  className="secondary"
+                  onClick={() => {
+                    setSel(null);
+                    localStorage.removeItem(PENDING_KEY);
+                  }}
+                >
+                  Clear
+                </button>
               </div>
+              {userId === null && <div className="small muted" style={{ marginTop: 6 }}>We keep your selection while you sign up.</div>}
               {error && <div className="error">{error}</div>}
             </>
           )}
         </div>
+      )}
+      {mode === "move" && (
+        <button className="buybox-reopen" onClick={() => setMode("select")}>▦ Claim pixels</button>
       )}
     </div>
   );
