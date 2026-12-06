@@ -143,7 +143,7 @@ export default async function Home() {
         <h2>Questions</h2>
         <details>
           <summary>How much does it cost?</summary>
-          <p className="muted">1 pixel costs 1 credit, and 1 credit costs 1 €. Credits come in packs from {PACKAGES[0]} € ({PACKAGES.join(", ")} €). A 5 × 5 plot is 25 €. Credits you don&apos;t spend on pixels pay for AI turns: 1 credit = 3 turns.</p>
+          <p className="muted">1 pixel costs 1 credit, and 1 credit costs 1 €. Credits come in packs from {PACKAGES[0]} € or any amount you choose, and bigger buys get bonus credits (10 € gives 11 credits, 50 € gives 60). A 5 × 5 plot is 25 €. Credits you don&apos;t spend on pixels pay for AI turns: 1 credit = 3 turns.</p>
         </details>
         <details>
           <summary>How small can my plot be?</summary>
