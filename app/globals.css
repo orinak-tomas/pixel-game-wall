@@ -56,3 +56,14 @@ label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px
 table { width: 100%; border-collapse: collapse; font-size: 14px; }
 td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
 .swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: middle; margin-right: 6px; }
+.logo { display: inline-grid; place-items: center; object-fit: cover; color: white; font-weight: 700; background: #222; }
+.tags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.tag { font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); background: transparent; cursor: pointer; }
+.tag.on { border-color: var(--accent); color: var(--text); background: #2a2350; }
+.description { white-space: pre-wrap; max-width: 760px; margin: 12px 0; }
+.star { color: #555; }
+.star.on { color: #ffc940; }
+.star-btn { background: transparent; border: 0; padding: 0 2px; font-size: 22px; line-height: 1; color: #555; }
+.star-btn.on { color: #ffc940; }
+.rate { margin-top: 8px; }
+.game-row { display: flex; gap: 10px; align-items: center; }

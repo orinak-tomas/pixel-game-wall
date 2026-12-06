@@ -6,7 +6,7 @@ import { api } from "./api";
 
 const WALL = 1000;
 
-type WallPlot = { id: number; x: number; y: number; w: number; h: number; title: string; color: string; live: boolean; owner: string };
+type WallPlot = { id: number; x: number; y: number; w: number; h: number; title: string; color: string; live: boolean; owner: string; categories: string[]; rating_avg: number | null; rating_count: number };
 type Rect = { x: number; y: number; w: number; h: number };
 type View = { scale: number; ox: number; oy: number }; // screen = world * scale + offset
 
@@ -224,6 +224,10 @@ export default function Wall({ userId, balanceUnits, myPlotIds }: Props) {
         <div className="tooltip" style={{ left: hover.sx + 14, top: hover.sy + 14 }}>
           <b>{hover.plot.title}</b> by {hover.plot.owner}
           {!hover.plot.live && <span className="muted"> (being built)</span>}
+          {hover.plot.live && hover.plot.rating_count > 0 && hover.plot.rating_avg !== null && (
+            <span> · <span className="star on">★</span> {hover.plot.rating_avg.toFixed(1)}</span>
+          )}
+          {hover.plot.categories.length > 0 && <div className="muted small">{hover.plot.categories.join(", ")}</div>}
         </div>
       )}
       {mode === "select" && (

@@ -4,10 +4,12 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, apiPatch } from "../../../components/api";
 import { GAME_CSP } from "@/lib/gameHtml";
+import { CATEGORIES, MAX_CATEGORIES, MAX_DESCRIPTION, MAX_LOGO_BYTES } from "@/lib/gameMeta";
+import GameLogo from "../../../components/GameLogo";
 
 type Msg = { id: number; role: string; content: string };
 type Version = { id: number; version_no: number; summary: string; created_at: string };
-type PlotInfo = { id: number; title: string; color: string; w: number; h: number; x: number; y: number; hidden: boolean; liveVersionId: number | null };
+type PlotInfo = { id: number; title: string; color: string; w: number; h: number; x: number; y: number; hidden: boolean; liveVersionId: number | null; description: string; categories: string[]; logo: string | null };
 
 function previewDoc(html: string) {
   const meta = `<meta http-equiv="Content-Security-Policy" content="${GAME_CSP}">`;
@@ -32,6 +34,9 @@ export default function Editor(props: {
   const [balance, setBalance] = useState(props.balanceUnits);
   const [title, setTitle] = useState(plot.title);
   const [color, setColor] = useState(plot.color);
+  const [description, setDescription] = useState(plot.description);
+  const [categories, setCategories] = useState<string[]>(plot.categories);
+  const [logo, setLogo] = useState(plot.logo);
   const [frameKey, setFrameKey] = useState(0);
   const chatRef = useRef<HTMLDivElement>(null);
 
@@ -82,9 +87,52 @@ export default function Editor(props: {
     setBusy("save");
     setError("");
     try {
-      await apiPatch(`/api/plots/${plot.id}`, { title, color });
+      await apiPatch(`/api/plots/${plot.id}`, { title, color, description, categories });
       setNotice("Saved.");
       router.refresh();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy("");
+    }
+  }
+
+  function toggleCategory(c: string) {
+    setCategories((cs) => (cs.includes(c) ? cs.filter((x) => x !== c) : cs.length < MAX_CATEGORIES ? [...cs, c] : cs));
+  }
+
+  async function uploadLogo(file: File | null) {
+    setError("");
+    setNotice("");
+    if (!file) return;
+    if (file.size > MAX_LOGO_BYTES) {
+      setError(`The logo must be at most ${MAX_LOGO_BYTES / 1000} KB. Try a smaller image (256×256 is plenty).`);
+      return;
+    }
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(String(r.result));
+      r.onerror = () => reject(new Error("Could not read the file."));
+      r.readAsDataURL(file);
+    });
+    setBusy("save");
+    try {
+      const r = await api<{ logo: string | null }>(`/api/plots/${plot.id}/logo`, { dataUrl });
+      setLogo(r.logo);
+      setNotice("Logo saved.");
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function removeLogo() {
+    setBusy("save");
+    setError("");
+    try {
+      await api(`/api/plots/${plot.id}/logo`, { dataUrl: null });
+      setLogo(null);
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -149,10 +197,38 @@ export default function Editor(props: {
         <div className="panel">
           <label>Title</label>
           <input value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} style={{ width: "100%" }} />
+          <label>Description</label>
+          <textarea
+            rows={3}
+            value={description}
+            maxLength={MAX_DESCRIPTION}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="What is the game about and how do you play it?"
+          />
+          <label>Categories (up to {MAX_CATEGORIES})</label>
+          <div className="tags">
+            {CATEGORIES.map((c) => (
+              <button
+                key={c}
+                type="button"
+                className={`tag ${categories.includes(c) ? "on" : ""}`}
+                disabled={!categories.includes(c) && categories.length >= MAX_CATEGORIES}
+                onClick={() => toggleCategory(c)}
+              >
+                {c}
+              </button>
+            ))}
+          </div>
           <label>Colour on the wall</label>
           <div className="row">
             <input type="color" value={color} onChange={(e) => setColor(e.target.value)} />
-            <button className="secondary" disabled={!!busy} onClick={saveDetails}>Save</button>
+            <button className="secondary" disabled={!!busy} onClick={saveDetails}>Save details</button>
+          </div>
+          <label>Logo (PNG, JPEG, WebP or GIF, up to {MAX_LOGO_BYTES / 1000} KB, square works best)</label>
+          <div className="row">
+            <GameLogo src={logo} title={title} color={color} size={56} />
+            <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" disabled={!!busy || plot.hidden} onChange={(e) => { uploadLogo(e.target.files?.[0] ?? null); e.target.value = ""; }} />
+            {logo && <button type="button" className="secondary" disabled={!!busy} onClick={removeLogo}>Remove</button>}
           </div>
         </div>
 

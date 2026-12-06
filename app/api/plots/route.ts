@@ -2,6 +2,7 @@ import { z } from "zod";
 import { q, tx } from "@/lib/db";
 import { handle, HttpError, json, requireUser } from "@/lib/http";
 import { spendUnits } from "@/lib/credits";
+import { RATING_COLS } from "@/lib/gameMeta";
 import { MAX_PLOT_PIXELS, UNITS_PER_PIXEL, WALL_SIZE } from "@/lib/config";
 
 export const dynamic = "force-dynamic";
@@ -9,13 +10,14 @@ export const dynamic = "force-dynamic";
 /** All visible plots, for drawing the wall. */
 export const GET = handle(async () => {
   const rows = await q(
-    `select p.id, p.x, p.y, p.w, p.h, p.title, p.color, p.hidden, (p.live_version_id is not null) as live, u.display_name as owner
+    `select p.id, p.x, p.y, p.w, p.h, p.title, p.color, p.hidden, (p.live_version_id is not null) as live, u.display_name as owner,
+            p.categories, ${RATING_COLS}
        from plots p join users u on u.id = p.owner_id order by p.id`,
   );
   // Hidden plots still occupy pixels, but show no title or game.
   return json({
     plots: rows.map((r) =>
-      (r as { hidden: boolean }).hidden ? { ...r, title: "Removed", color: "#333333", live: false } : r,
+      (r as { hidden: boolean }).hidden ? { ...r, title: "Removed", color: "#333333", live: false, categories: [], rating_avg: null, rating_count: 0 } : r,
     ),
   });
 });
