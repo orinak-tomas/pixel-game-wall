@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { getUser } from "@/lib/auth";
-import { devCreditsEnabled, PACKAGES, unitsToCredits } from "@/lib/config";
+import { devCreditsEnabled, PACKAGES, testPaymentsEnabled, unitsToCredits } from "@/lib/config";
 import { fulfillCheckout, getStripe } from "@/lib/stripe";
 import BuyCredits from "./BuyCredits";
 import PendingSelection from "./PendingSelection";
@@ -36,12 +36,12 @@ export default async function CreditsPage({ searchParams }: { searchParams: Prom
       <p>
         You have <b>{unitsToCredits(user.balance_units)} credits</b>. 1 credit = 1 pixel or 3 AI turns.
       </p>
-      {need > 0 && <p>Your selected plot needs <b>{need} more credit{need === 1 ? "" : "s"}</b>. We marked the pack that covers it.</p>}
+      {need > 0 && <p>Your selected plot needs <b>{need} more credit{need === 1 ? "" : "s"}</b>. You can buy exactly that below.</p>}
       {notice && <p className="success">{notice}</p>}
       <PendingSelection />
-      <BuyCredits packages={[...PACKAGES]} stripeReady={!!getStripe()} devCredits={devCreditsEnabled()} need={need} />
+      <BuyCredits packages={[...PACKAGES]} stripeReady={!!getStripe()} testPayments={!getStripe() && testPaymentsEnabled()} devCredits={devCreditsEnabled()} need={need} />
       <p className="small muted" style={{ marginTop: 20 }}>
-        🔒 1 EUR = 1 credit. Card payments are handled by Stripe; we never see your card details. Credits can only be used on this site; they are not refundable and cannot be
+        🔒 1 € = 1 credit, plus bonus credits from 10 €. Card payments are handled by Stripe; we never see your card details. Credits can only be used on this site; they are not refundable and cannot be
         cashed out.
       </p>
     </main>

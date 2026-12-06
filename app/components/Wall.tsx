@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "./api";
+import { creditsForEur, eurForCredits } from "@/lib/config";
 
 const WALL = 1000;
 
@@ -390,8 +391,9 @@ export default function Wall({ userId, balanceUnits, myPlotIds, packages }: Prop
   const cost = sel ? sel.w * sel.h : 0;
   const balanceCredits = Math.floor(balanceUnits / 3);
   const missing = Math.max(0, cost - balanceCredits);
-  const pack = packages.find((p) => p >= missing) ?? null;
-  const leftoverTurns = pack === null ? 0 : balanceUnits + pack * 3 - cost * 3;
+  // Smallest buy that covers the plot, bonus credits included.
+  const pack = missing > 0 ? eurForCredits(missing) : null;
+  const leftoverTurns = pack === null ? 0 : balanceUnits + creditsForEur(pack) * 3 - cost * 3;
   const hoverFree =
     mode === "select" && cursor && !dragging && !hover && cursor.wx >= 0 && cursor.wy >= 0 && cursor.wx < WALL && cursor.wy < WALL;
 
@@ -479,10 +481,10 @@ export default function Wall({ userId, balanceUnits, myPlotIds, packages }: Prop
                 <ul className="buy-points small">
                   <li>Your name on these pixels, nobody else can buy them</li>
                   <li>AI builds the game you describe</li>
-                  {userId === null && <li>Credits come in packs from {packages[0]} €, leftovers pay for AI turns</li>}
+                  {userId === null && <li>Credits from {packages[0]} €, bigger buys get bonus credits, leftovers pay for AI turns</li>}
                   {userId !== null && missing > 0 && pack !== null && (
                     <li>
-                      The {pack} € pack covers it{leftoverTurns > 0 ? ` and leaves ${leftoverTurns} AI turns` : ""}
+                      Buying {pack} € covers it{leftoverTurns > 0 ? ` and leaves ${leftoverTurns} AI turns` : ""}
                     </li>
                   )}
                 </ul>
