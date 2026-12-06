@@ -31,3 +31,13 @@ export function isAdminEmail(email: string): boolean {
 export function devCreditsEnabled(): boolean {
   return process.env.DEV_FREE_CREDITS === "1" && process.env.NODE_ENV !== "production";
 }
+
+/**
+ * Test site only: credit packages are granted for free instead of going through Stripe,
+ * so buying can be tried without a Stripe key. On when DEPLOY_ENV=test (set by the deploy
+ * workflow for the dev branch) or TEST_PAYMENTS=1; never on production (DEPLOY_ENV=prod).
+ */
+export function testPaymentsEnabled(): boolean {
+  if (process.env.DEPLOY_ENV === "prod") return false;
+  return process.env.DEPLOY_ENV === "test" || process.env.TEST_PAYMENTS === "1";
+}
