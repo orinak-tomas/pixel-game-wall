@@ -48,17 +48,19 @@ ssh -i "$KEY" -o BatchMode=yes -o StrictHostKeyChecking=yes "deploy@$VPS" "docke
   || { echo "The deploy key can't log in as deploy@$VPS or run docker. Check the output above."; exit 1; }
 
 echo "== 4/5 App settings (typed values are not shown)"
-read -rsp "Claude API key (sk-ant-...): " ANTHROPIC; echo
+read -rsp "Claude API key for the TEST site (sk-ant-...): " ANTHROPIC_TEST; echo
+read -rsp "Claude API key for PRODUCTION (Enter = same as test): " ANTHROPIC_PROD; echo
+ANTHROPIC_PROD="${ANTHROPIC_PROD:-$ANTHROPIC_TEST}"
 read -rp  "Admin email (gets /admin): " ADMIN
 read -rsp "Stripe TEST secret key for the test site (sk_test_..., Enter to skip): " STRIPE_TEST; echo
 read -rsp "Stripe secret key for production (sk_test_ for now or sk_live_, Enter to skip): " STRIPE_PROD; echo
 rand() { head -c 32 /dev/urandom | base64 | tr -dc A-Za-z0-9 | head -c 32; }
 
-envfile() { # $1 url, $2 stripe key, $3 postgres password
+envfile() { # $1 url, $2 stripe key, $3 postgres password, $4 claude key
   cat <<EOT
 POSTGRES_PASSWORD=$3
 APP_URL=$1
-ANTHROPIC_API_KEY=$ANTHROPIC
+ANTHROPIC_API_KEY=$4
 AI_MODEL=claude-haiku-5-5
 STRIPE_SECRET_KEY=$2
 STRIPE_WEBHOOK_SECRET=
@@ -68,7 +70,7 @@ EOT
 
 echo "== 5/5 GitHub environments in $REPO"
 for ENVN in test production; do
-  if [ "$ENVN" = test ]; then URL="https://$TEST_DOMAIN"; PORT=3211; STRIPE="$STRIPE_TEST"; else URL="https://$DOMAIN"; PORT=3210; STRIPE="$STRIPE_PROD"; fi
+  if [ "$ENVN" = test ]; then URL="https://$TEST_DOMAIN"; PORT=3211; STRIPE="$STRIPE_TEST"; CLAUDE="$ANTHROPIC_TEST"; else URL="https://$DOMAIN"; PORT=3210; STRIPE="$STRIPE_PROD"; CLAUDE="$ANTHROPIC_PROD"; fi
   gh api -X PUT "repos/$REPO/environments/$ENVN" >/dev/null
   gh secret set SSH_HOST --env "$ENVN" --repo "$REPO" --body "$VPS"
   gh secret set SSH_USER --env "$ENVN" --repo "$REPO" --body "deploy"
@@ -76,7 +78,7 @@ for ENVN in test production; do
   printf '%s\n' "$KNOWN" | gh secret set SSH_KNOWN_HOSTS --env "$ENVN" --repo "$REPO"
   # Keep an existing settings file (and its database password) if one is already there.
   if ! gh secret list --env "$ENVN" --repo "$REPO" | grep -q '^APP_ENV_FILE'; then
-    envfile "$URL" "$STRIPE" "$(rand)" | gh secret set APP_ENV_FILE --env "$ENVN" --repo "$REPO"
+    envfile "$URL" "$STRIPE" "$(rand)" "$CLAUDE" | gh secret set APP_ENV_FILE --env "$ENVN" --repo "$REPO"
   else
     echo "   $ENVN: APP_ENV_FILE already exists, left unchanged"
   fi
