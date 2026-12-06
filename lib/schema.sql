@@ -93,3 +93,20 @@ create table if not exists reports (
   resolved boolean not null default false,
   created_at timestamptz not null default now()
 );
+
+-- Game details (added Dec 2026). Logo is a small image stored as a data URL.
+alter table plots add column if not exists description text not null default '';
+alter table plots add column if not exists categories text[] not null default '{}';
+alter table plots add column if not exists logo text;
+alter table plots add column if not exists logo_updated_at timestamptz;
+
+-- 1-5 star ratings. One rating per user per game; rating again replaces it.
+create table if not exists ratings (
+  plot_id integer not null references plots(id) on delete cascade,
+  user_id integer not null references users(id) on delete cascade,
+  stars smallint not null check (stars between 1 and 5),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  primary key (plot_id, user_id)
+);
+create index if not exists ratings_plot on ratings (plot_id);

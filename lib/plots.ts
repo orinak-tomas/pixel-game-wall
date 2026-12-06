@@ -14,10 +14,13 @@ export type Plot = {
   live_version_id: number | null;
   hidden: boolean;
   plays: number;
+  description: string;
+  categories: string[];
+  logo_updated_at: string | null;
 };
 
 export async function getPlot(id: number): Promise<Plot | null> {
-  const rows = await q<Plot>("select * from plots where id = $1", [id]);
+  const rows = await q<Plot>("select id, owner_id, x, y, w, h, title, color, live_version_id, hidden, plays, description, categories, logo_updated_at from plots where id = $1", [id]);
   return rows[0] ?? null;
 }
 
