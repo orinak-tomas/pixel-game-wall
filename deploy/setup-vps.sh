@@ -1,24 +1,25 @@
 #!/usr/bin/env bash
-# One-time setup for a fresh Ubuntu 24.04 VPS. Run as root:
-#   curl -fsSL <raw url of this file> | bash    (or copy it over and run: bash setup-vps.sh)
-# Installs Docker and Caddy, and creates a "deploy" user that GitHub Actions logs in as.
+# One-time setup on a VPS that may already run other apps behind Caddy. Run as root:
+#   bash setup-vps.sh
+# It only ADDS things: Docker and Caddy are installed only if missing, your existing
+# Caddyfile is kept (one import line is appended, after a backup), and the firewall is not changed.
 set -euo pipefail
 
-apt-get update
-apt-get install -y ca-certificates curl gnupg debian-keyring debian-archive-keyring apt-transport-https ufw
+if ! command -v docker >/dev/null 2>&1; then
+  echo "Installing Docker..."
+  curl -fsSL https://get.docker.com | sh
+else
+  echo "Docker already installed, leaving it as is."
+fi
+docker compose version >/dev/null 2>&1 || { echo "Docker Compose plugin missing: apt-get install docker-compose-plugin"; exit 1; }
 
-# Docker
-install -m 0755 -d /etc/apt/keyrings
-curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
-echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" \
-  > /etc/apt/sources.list.d/docker.list
-# Caddy
-curl -1sLf https://dl.cloudsmith.io/public/caddy/stable/gpg.key | gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
-curl -1sLf https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt > /etc/apt/sources.list.d/caddy-stable.list
-apt-get update
-apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin caddy
+if ! command -v caddy >/dev/null 2>&1; then
+  echo "Caddy is not installed on this machine. Install it first (https://caddyserver.com/docs/install)."
+  echo "If your Caddy runs inside Docker, see deploy/README.md, section 'Caddy in Docker'."
+  exit 1
+fi
 
-# Deploy user (key-only login, can run docker)
+# Deploy user that GitHub Actions logs in as (key-only), allowed to run docker.
 id deploy >/dev/null 2>&1 || useradd -m -s /bin/bash deploy
 usermod -aG docker deploy
 install -d -m 700 -o deploy -g deploy /home/deploy/.ssh
@@ -27,13 +28,29 @@ chown deploy:deploy /home/deploy/.ssh/authorized_keys
 chmod 600 /home/deploy/.ssh/authorized_keys
 install -d -o deploy -g deploy /opt/pixel-game-wall/test /opt/pixel-game-wall/prod
 
-# Firewall: SSH and web only
-ufw allow OpenSSH
-ufw allow 80/tcp
-ufw allow 443/tcp
-ufw --force enable
+# Caddy: add our site file without touching the existing sites.
+CADDYFILE=/etc/caddy/Caddyfile
+install -d /etc/caddy/sites
+HERE="$(cd "$(dirname "$0")" && pwd)"
+if [ ! -f /etc/caddy/sites/pixel-game-wall.caddy ]; then
+  cp "$HERE/pixel-game-wall.caddy" /etc/caddy/sites/pixel-game-wall.caddy
+  echo "Added /etc/caddy/sites/pixel-game-wall.caddy (edit the domains in it)."
+fi
+if ! grep -qE '^\s*import\s+/etc/caddy/sites/\*\.caddy' "$CADDYFILE"; then
+  cp "$CADDYFILE" "$CADDYFILE.bak.$(date +%Y%m%d%H%M%S)"
+  printf '\n# Extra sites (added by pixel-game-wall setup)\nimport /etc/caddy/sites/*.caddy\n' >> "$CADDYFILE"
+  echo "Appended 'import /etc/caddy/sites/*.caddy' to $CADDYFILE (backup saved next to it)."
+fi
+
+# Warn if the ports we want are taken by something else.
+for p in 3100 3101; do
+  if ss -ltn "( sport = :$p )" | grep -q LISTEN; then
+    echo "WARNING: port $p is already in use. Pick other ports (APP_PORT in GitHub and in the .caddy file)."
+  fi
+done
 
 echo
 echo "Done. Next:"
-echo " 1. Add the GitHub Actions public key to /home/deploy/.ssh/authorized_keys"
-echo " 2. Put your Caddyfile in /etc/caddy/Caddyfile and run: systemctl reload caddy"
+echo " 1. Put the GitHub Actions public key in /home/deploy/.ssh/authorized_keys"
+echo " 2. Edit the domains in /etc/caddy/sites/pixel-game-wall.caddy"
+echo " 3. caddy validate --config $CADDYFILE && systemctl reload caddy"

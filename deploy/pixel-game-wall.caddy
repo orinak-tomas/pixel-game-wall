@@ -1,0 +1,20 @@
+# Pixel Game Wall sites. This file is added next to your existing Caddy config; it does not replace it.
+# setup-vps.sh copies it to /etc/caddy/sites/pixel-game-wall.caddy and adds
+# "import /etc/caddy/sites/*.caddy" to /etc/caddy/Caddyfile if that line is missing.
+# Replace the domains, then: sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl reload caddy
+
+# Production (main branch)
+pixelgamewall.example.com {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:3100
+}
+
+# Test (dev branch), behind a password so the public can't use it.
+# Make a hash with: caddy hash-password
+test.pixelgamewall.example.com {
+	basic_auth {
+		ori $2a$14$REPLACE_WITH_HASH
+	}
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:3101
+}
