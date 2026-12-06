@@ -4,8 +4,8 @@ Two environments run side by side on one VPS, each with its own app container an
 
 | Branch | GitHub environment | Folder on the VPS | Local port | Example domain |
 |---|---|---|---|---|
-| `dev` | `test` | `/opt/pixel-game-wall/test` | 3211 | test.pixelgamewall.example.com |
-| `main` | `production` | `/opt/pixel-game-wall/prod` | 3210 | pixelgamewall.example.com |
+| `dev` | `test` | `/opt/pixel-game-wall/test` | 3211 | test.pixelgamewall.com |
+| `main` | `production` | `/opt/pixel-game-wall/prod` | 3210 | pixelgamewall.com |
 
 It is made to sit next to other apps on the same VPS, such as Dovolenkomat (which runs as a Node service on port 3000 for production and usually 3100 for test): it uses its own ports (3210 and 3211), its own Docker containers and volumes, and adds one site file to your existing Caddy instead of replacing your Caddyfile.
 
@@ -16,7 +16,7 @@ On every push to `dev` or `main`, GitHub Actions type-checks and builds the app,
 On your own computer (WSL works), where `ssh root@<vps>` works and `gh` is logged in:
 
 ```bash
-bash deploy/setup-github.sh <vps-ip> <domain>          # test site becomes test.<domain>
+bash deploy/setup-github.sh        # defaults: VPS 92.240.254.160, pixelgamewall.com + test.pixelgamewall.com
 ```
 
 It sets up the VPS (next to your other sites), gives the test site a random password (`/etc/pixel-game-wall/test-password` on the VPS, user `ori`), creates the GitHub environments `test` and `production` with all secrets and variables, and turns deploys on. It asks for your Claude API key, admin email and Stripe keys. Point the DNS of both domains at the VPS. The steps below are what it does, if you prefer to do them by hand.
@@ -66,7 +66,7 @@ Secrets:
 
   ```
   POSTGRES_PASSWORD=<long random letters and digits>
-  APP_URL=https://pixelgamewall.example.com
+  APP_URL=https://pixelgamewall.com
   ANTHROPIC_API_KEY=sk-ant-...
   AI_MODEL=claude-haiku-5-5
   STRIPE_SECRET_KEY=sk_test_...

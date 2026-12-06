@@ -2,8 +2,8 @@
 # One-time setup of the VPS and GitHub for deploys. Run on your own computer (Linux, macOS or WSL),
 # where you can already `ssh root@<vps>` and `gh` is logged in (gh auth login).
 #
-#   bash deploy/setup-github.sh <vps-host> <domain> [test-domain]
-#   e.g. bash deploy/setup-github.sh 92.240.254.160 pixelgamewall.sk
+#   bash deploy/setup-github.sh [vps-host] [domain] [test-domain]
+#   Defaults: the Dovolenkomat VPS (92.240.254.160), pixelgamewall.com and test.pixelgamewall.com
 #
 # What it does:
 #  1. creates a deploy SSH key (~/.ssh/pixel_game_wall_github) that only GitHub Actions uses,
@@ -14,7 +14,7 @@
 # It asks for your Claude API key and Stripe keys; they go straight into GitHub secrets, nowhere else.
 set -euo pipefail
 
-VPS="${1:-}"; DOMAIN="${2:-}"; TEST_DOMAIN="${3:-test.${2:-}}"
+VPS="${1:-92.240.254.160}"; DOMAIN="${2:-pixelgamewall.com}"; TEST_DOMAIN="${3:-test.$DOMAIN}"
 VPS_USER="${VPS_USER:-root}"
 REPO="${GITHUB_REPO:-orinak-tomas/pixel-game-wall}"
 [[ -n "$VPS" && "$DOMAIN" =~ ^[a-z0-9.-]+$ && "$TEST_DOMAIN" =~ ^[a-z0-9.-]+$ ]] || { echo "Usage: bash deploy/setup-github.sh <vps-host> <domain> [test-domain]"; exit 1; }
