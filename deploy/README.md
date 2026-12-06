@@ -4,10 +4,10 @@ Two environments run side by side on one VPS, each with its own app container an
 
 | Branch | GitHub environment | Folder on the VPS | Local port | Example domain |
 |---|---|---|---|---|
-| `dev` | `test` | `/opt/pixel-game-wall/test` | 3101 | test.pixelgamewall.example.com |
-| `main` | `production` | `/opt/pixel-game-wall/prod` | 3100 | pixelgamewall.example.com |
+| `dev` | `test` | `/opt/pixel-game-wall/test` | 3211 | test.pixelgamewall.example.com |
+| `main` | `production` | `/opt/pixel-game-wall/prod` | 3210 | pixelgamewall.example.com |
 
-It is made to sit next to other apps on the same VPS: it uses its own ports (3100 and 3101), its own Docker containers and volumes, and adds one site file to your existing Caddy instead of replacing your Caddyfile.
+It is made to sit next to other apps on the same VPS, such as Dovolenkomat (which runs as a Node service on port 3000 for production and usually 3100 for test): it uses its own ports (3210 and 3211), its own Docker containers and volumes, and adds one site file to your existing Caddy instead of replacing your Caddyfile.
 
 On every push to `dev` or `main`, GitHub Actions type-checks and builds the app, builds a Docker image, pushes it to GitHub's container registry (ghcr.io, private), then logs in to the VPS over SSH and restarts that environment with the new image. The database schema is applied when the container starts. Pull requests only run the checks.
 
@@ -21,8 +21,9 @@ Copy the `deploy` folder to the server and run `bash deploy/setup-vps.sh` as roo
 
 - installs Docker only if it is missing (Caddy must already be installed),
 - creates a `deploy` user and `/opt/pixel-game-wall/test` and `/opt/pixel-game-wall/prod`,
-- copies `pixel-game-wall.caddy` to `/etc/caddy/sites/` and appends `import /etc/caddy/sites/*.caddy` to `/etc/caddy/Caddyfile` (after saving a backup) if that line is not there yet,
-- warns if ports 3100 or 3101 are taken. It does not touch the firewall.
+- copies `pixel-game-wall.caddy` to `/etc/caddy/sites/` and appends `import /etc/caddy/sites/pixel-game-wall.caddy` to `/etc/caddy/Caddyfile` (after saving a backup), the same way Dovolenkomat adds its own site file,
+- validates the whole Caddy config before reloading, and restores the old Caddyfile if it is invalid, so the other sites never go down,
+- warns if ports 3210 or 3211 are taken. It does not touch the firewall.
 
 ### 2. An SSH key for GitHub Actions
 
@@ -36,13 +37,9 @@ Put the contents of `pgw_deploy.pub` into `/home/deploy/.ssh/authorized_keys` on
 
 ### 3. Caddy
 
-Edit `/etc/caddy/sites/pixel-game-wall.caddy`: replace the two domains and set the test site's password hash (`caddy hash-password`). Then check and reload; your other sites keep running:
+Edit `/etc/caddy/sites/pixel-game-wall.caddy`: replace the two domains and set the test site's password hash (`caddy hash-password`). Then run `bash deploy/setup-vps.sh` again: it validates the config and reloads Caddy without downtime for the other sites.
 
-```bash
-caddy validate --config /etc/caddy/Caddyfile && systemctl reload caddy
-```
-
-**Caddy in Docker:** if your Caddy runs as a container rather than on the host, `127.0.0.1:3100` points at the Caddy container itself. Either use `host.docker.internal:3100` (add `extra_hosts: ["host.docker.internal:host-gateway"]` to the Caddy service) and bind the app ports on the Docker bridge, or tell Claude and the compose file can join Caddy's Docker network instead.
+**Caddy in Docker:** if your Caddy runs as a container rather than on the host, `127.0.0.1:3210` points at the Caddy container itself. Either use `host.docker.internal:3210` (add `extra_hosts: ["host.docker.internal:host-gateway"]` to the Caddy service) and bind the app ports on the Docker bridge, or tell Claude and the compose file can join Caddy's Docker network instead.
 
 ### 4. GitHub settings
 
@@ -70,7 +67,7 @@ Secrets:
   Use Stripe test keys (`sk_test_`) for `test`, and live keys only for `production` when you are ready to take real money. Keep `POSTGRES_PASSWORD` to letters and digits.
 
 Variables:
-- `APP_PORT`: `3101` for `test`, `3100` for `production` (if you change them, change the `.caddy` file too)
+- `APP_PORT`: `3211` for `test`, `3210` for `production` (if you change them, change the `.caddy` file too)
 
 Then, under Settings, Secrets and variables, Actions, Variables, add a repository variable `DEPLOY_ENABLED` = `true`. Until it is set, pushes only run the checks.
 

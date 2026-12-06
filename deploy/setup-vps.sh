@@ -30,20 +30,44 @@ install -d -o deploy -g deploy /opt/pixel-game-wall/test /opt/pixel-game-wall/pr
 
 # Caddy: add our site file without touching the existing sites.
 CADDYFILE=/etc/caddy/Caddyfile
+SITEFILE=/etc/caddy/sites/pixel-game-wall.caddy
 install -d /etc/caddy/sites
 HERE="$(cd "$(dirname "$0")" && pwd)"
-if [ ! -f /etc/caddy/sites/pixel-game-wall.caddy ]; then
-  cp "$HERE/pixel-game-wall.caddy" /etc/caddy/sites/pixel-game-wall.caddy
-  echo "Added /etc/caddy/sites/pixel-game-wall.caddy (edit the domains in it)."
+if [ ! -f "$SITEFILE" ]; then
+  cp "$HERE/pixel-game-wall.caddy" "$SITEFILE"
+  echo "Added $SITEFILE. Edit the domains in it, then run this script again to load it."
 fi
-if ! grep -qE '^\s*import\s+/etc/caddy/sites/\*\.caddy' "$CADDYFILE"; then
-  cp "$CADDYFILE" "$CADDYFILE.bak.$(date +%Y%m%d%H%M%S)"
-  printf '\n# Extra sites (added by pixel-game-wall setup)\nimport /etc/caddy/sites/*.caddy\n' >> "$CADDYFILE"
-  echo "Appended 'import /etc/caddy/sites/*.caddy' to $CADDYFILE (backup saved next to it)."
+# Don't wire the file into Caddy until its placeholders are replaced, so a later reload by
+# another app (Dovolenkomat's deploy reloads Caddy too) can never trip over it.
+if grep -qE 'example\.com|REPLACE_WITH_HASH' "$SITEFILE"; then
+  echo "Caddy not changed yet: put your domains and the test password hash in $SITEFILE, then run this script again."
+  SKIP_CADDY=1
+fi
+# Import only our own file, unless the Caddyfile already imports the whole sites folder
+# (Dovolenkomat adds 'import /etc/caddy/sites/dovolenkomat.caddy', so a wildcard here would load it twice).
+if [ -z "${SKIP_CADDY:-}" ] && ! grep -qE '^\s*import\s+(/etc/caddy/)?sites/\*\.caddy' "$CADDYFILE" && ! grep -qF "import $SITEFILE" "$CADDYFILE"; then
+  BACKUP="$CADDYFILE.bak-$(date +%Y%m%d%H%M%S)"
+  cp "$CADDYFILE" "$BACKUP"
+  printf '\n# Pixel Game Wall (added by pixel-game-wall setup-vps.sh)\nimport %s\n' "$SITEFILE" >> "$CADDYFILE"
+  echo "Added one import line to $CADDYFILE (backup: $BACKUP)."
+fi
+# Reload only if the whole config is valid; otherwise put the old Caddyfile back. Other sites keep running.
+if [ -n "${SKIP_CADDY:-}" ]; then
+  :
+elif caddy validate --config "$CADDYFILE" --adapter caddyfile >/tmp/pgw-caddy-validate.log 2>&1; then
+  systemctl reload caddy && echo "Caddy reloaded with the Pixel Game Wall sites."
+else
+  echo "Caddy config is NOT valid, nothing reloaded:"; tail -5 /tmp/pgw-caddy-validate.log
+  if [ -n "${BACKUP:-}" ]; then
+    cp "$BACKUP" "$CADDYFILE" && echo "Restored the previous $CADDYFILE."
+  else
+    mv "$SITEFILE" "$SITEFILE.invalid" && echo "Moved our site file aside to $SITEFILE.invalid so other reloads keep working."
+  fi
+  exit 2
 fi
 
 # Warn if the ports we want are taken by something else.
-for p in 3100 3101; do
+for p in 3210 3211; do
   if ss -ltn "( sport = :$p )" | grep -q LISTEN; then
     echo "WARNING: port $p is already in use. Pick other ports (APP_PORT in GitHub and in the .caddy file)."
   fi
@@ -52,5 +76,4 @@ done
 echo
 echo "Done. Next:"
 echo " 1. Put the GitHub Actions public key in /home/deploy/.ssh/authorized_keys"
-echo " 2. Edit the domains in /etc/caddy/sites/pixel-game-wall.caddy"
-echo " 3. caddy validate --config $CADDYFILE && systemctl reload caddy"
+echo " 2. Edit the domains in $SITEFILE and run this script again (it validates and reloads Caddy)"
