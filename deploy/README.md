@@ -11,7 +11,17 @@ It is made to sit next to other apps on the same VPS, such as Dovolenkomat (whic
 
 On every push to `dev` or `main`, GitHub Actions type-checks and builds the app, builds a Docker image, pushes it to GitHub's container registry (ghcr.io, private), then logs in to the VPS over SSH and restarts that environment with the new image. The database schema is applied when the container starts. Pull requests only run the checks.
 
-## One-time setup
+## One-time setup: the quick way
+
+On your own computer (WSL works), where `ssh root@<vps>` works and `gh` is logged in:
+
+```bash
+bash deploy/setup-github.sh <vps-ip> <domain>          # test site becomes test.<domain>
+```
+
+It sets up the VPS (next to your other sites), gives the test site a random password (`/etc/pixel-game-wall/test-password` on the VPS, user `ori`), creates the GitHub environments `test` and `production` with all secrets and variables, and turns deploys on. It asks for your Claude API key, admin email and Stripe keys. Point the DNS of both domains at the VPS. The steps below are what it does, if you prefer to do them by hand.
+
+## One-time setup: by hand
 
 ### 1. The VPS
 

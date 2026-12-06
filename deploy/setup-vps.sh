@@ -33,7 +33,14 @@ CADDYFILE=/etc/caddy/Caddyfile
 SITEFILE=/etc/caddy/sites/pixel-game-wall.caddy
 install -d /etc/caddy/sites
 HERE="$(cd "$(dirname "$0")" && pwd)"
-if [ ! -f "$SITEFILE" ]; then
+if [ -n "${PGW_DOMAIN:-}" ] && [ -n "${PGW_TEST_DOMAIN:-}" ] && [ -n "${PGW_TEST_HASH:-}" ]; then
+  # Filled in by setup-github.sh: write our site file with the real domains.
+  sed -e "s|test.pixelgamewall.example.com|$PGW_TEST_DOMAIN|" \
+      -e "s|pixelgamewall.example.com|$PGW_DOMAIN|" \
+      -e "s|\$2a\$14\$REPLACE_WITH_HASH|$PGW_TEST_HASH|" \
+      "$HERE/pixel-game-wall.caddy" > "$SITEFILE"
+  echo "Wrote $SITEFILE for $PGW_DOMAIN and $PGW_TEST_DOMAIN."
+elif [ ! -f "$SITEFILE" ]; then
   cp "$HERE/pixel-game-wall.caddy" "$SITEFILE"
   echo "Added $SITEFILE. Edit the domains in it, then run this script again to load it."
 fi
