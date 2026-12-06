@@ -6,9 +6,9 @@ const FAKE = process.env.AI_FAKE === "1" && process.env.NODE_ENV !== "production
 
 const client = new Anthropic();
 
-// Generation model. Defaults to Claude Opus 5.5; set AI_MODEL=claude-sonnet-5-5 to match
-// the concept doc's cost math (3 turns per credit was priced on Sonnet).
-export const GEN_MODEL = process.env.AI_MODEL ?? "claude-opus-5-5";
+// Generation model. Defaults to Claude Haiku 5.5 (about 0.01 EUR per turn). Set AI_MODEL to
+// claude-sonnet-5-5 or claude-opus-5-5 for better games at a higher cost per turn.
+export const GEN_MODEL = process.env.AI_MODEL ?? "claude-haiku-5-5";
 // Small, cheap model for the publish safety check.
 export const MOD_MODEL = process.env.AI_MODERATION_MODEL ?? "claude-haiku-5-5";
 // Caps the cost of one turn. 20k output tokens is about 0.20 USD on Sonnet 5.5.

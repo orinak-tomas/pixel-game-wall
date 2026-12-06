@@ -29,9 +29,9 @@ To try everything without any keys, set `DEV_FREE_CREDITS=1` (adds a "20 free cr
 
 Set `ANTHROPIC_API_KEY` (from console.anthropic.com), or on your own machine run `ant auth login` instead. `AI_MODEL` picks the generation model:
 
-- `claude-opus-5-5` (default): best games, but about 0.20 to 0.40 EUR per turn, so 3 turns per credit loses money.
-- `claude-sonnet-5-5`: the model the concept doc's 3-turns-per-credit pricing was based on.
-- `claude-haiku-5-5`: far cheaper; worth testing.
+- `claude-haiku-5-5` (default): about 0.01 EUR per turn, so 3 turns per credit leaves a wide margin. Check that its games are good enough.
+- `claude-sonnet-5-5`: about 0.10 to 0.20 EUR per turn; the model the concept doc's 3-turns-per-credit pricing was based on.
+- `claude-opus-5-5`: best games, but about 0.20 to 0.40 EUR per turn, so 3 turns per credit loses money.
 
 `AI_MAX_TOKENS` caps one turn's output (default 20000). The publish safety check uses `AI_MODERATION_MODEL` (default `claude-haiku-5-5`).
 
