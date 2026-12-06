@@ -1,7 +1,8 @@
 import { z } from "zod";
-import { q } from "@/lib/db";
+import { q, tx } from "@/lib/db";
+import { grantUnits } from "@/lib/credits";
 import { handle, HttpError, json, requireUser } from "@/lib/http";
-import { appUrl, PACKAGES } from "@/lib/config";
+import { appUrl, PACKAGES, testPaymentsEnabled, UNITS_PER_CREDIT } from "@/lib/config";
 import { getStripe } from "@/lib/stripe";
 
 const Body = z.object({ eur: z.number().int() });
@@ -13,6 +14,12 @@ export const POST = handle(async (req: Request) => {
   const eur = parsed.success ? parsed.data.eur : 0;
   if (!(PACKAGES as readonly number[]).includes(eur)) throw new HttpError(400, "Unknown package.");
   const stripe = getStripe();
+  if (!stripe && testPaymentsEnabled()) {
+    // Test site without Stripe: hand out the package right away, no money moves.
+    await tx((c) => grantUnits(c, user.id, eur * UNITS_PER_CREDIT, "test_purchase", `${eur} EUR test package`));
+    const notice = `Test purchase: ${eur} credits added. No real payment was made.`;
+    return json({ url: `/credits?notice=${encodeURIComponent(notice)}` });
+  }
   if (!stripe) throw new HttpError(503, "Payments are not set up yet (STRIPE_SECRET_KEY missing).");
 
   const session = await stripe.checkout.sessions.create({

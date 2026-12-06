@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { getUser } from "@/lib/auth";
-import { devCreditsEnabled, PACKAGES, unitsToCredits } from "@/lib/config";
+import { devCreditsEnabled, PACKAGES, testPaymentsEnabled, unitsToCredits } from "@/lib/config";
 import { fulfillCheckout, getStripe } from "@/lib/stripe";
 import BuyCredits from "./BuyCredits";
 import PendingSelection from "./PendingSelection";
@@ -39,7 +39,7 @@ export default async function CreditsPage({ searchParams }: { searchParams: Prom
       {need > 0 && <p>Your selected plot needs <b>{need} more credit{need === 1 ? "" : "s"}</b>. We marked the pack that covers it.</p>}
       {notice && <p className="success">{notice}</p>}
       <PendingSelection />
-      <BuyCredits packages={[...PACKAGES]} stripeReady={!!getStripe()} devCredits={devCreditsEnabled()} need={need} />
+      <BuyCredits packages={[...PACKAGES]} stripeReady={!!getStripe()} testPayments={!getStripe() && testPaymentsEnabled()} devCredits={devCreditsEnabled()} need={need} />
       <p className="small muted" style={{ marginTop: 20 }}>
         🔒 1 EUR = 1 credit. Card payments are handled by Stripe; we never see your card details. Credits can only be used on this site; they are not refundable and cannot be
         cashed out.

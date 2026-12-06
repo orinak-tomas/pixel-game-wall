@@ -3,7 +3,19 @@
 import { useState } from "react";
 import { api } from "../components/api";
 
-export default function BuyCredits({ packages, stripeReady, devCredits, need = 0 }: { packages: number[]; stripeReady: boolean; devCredits: boolean; need?: number }) {
+export default function BuyCredits({
+  packages,
+  stripeReady,
+  testPayments = false,
+  devCredits,
+  need = 0,
+}: {
+  packages: number[];
+  stripeReady: boolean;
+  testPayments?: boolean;
+  devCredits: boolean;
+  need?: number;
+}) {
   const [busy, setBusy] = useState<number | null>(null);
   const [error, setError] = useState("");
   const recommended = need > 0 ? (packages.find((p) => p >= need) ?? null) : null;
@@ -34,8 +46,8 @@ export default function BuyCredits({ packages, stripeReady, devCredits, need = 0
                 up to {eur} pixels (e.g. {side} × {side})
                 <br />or {eur * 3} AI turns
               </div>
-              <button disabled={!stripeReady || busy !== null} onClick={() => buy(eur)} className={eur === recommended ? "" : "secondary"}>
-                {busy === eur ? "Opening…" : `Buy ${eur} €`}
+              <button disabled={!(stripeReady || testPayments) || busy !== null} onClick={() => buy(eur)} className={eur === recommended ? "" : "secondary"}>
+                {busy === eur ? (testPayments ? "Adding…" : "Opening…") : testPayments ? `Test buy ${eur} €` : `Buy ${eur} €`}
               </button>
             </div>
           );
@@ -44,7 +56,12 @@ export default function BuyCredits({ packages, stripeReady, devCredits, need = 0
       {need > 0 && recommended === null && (
         <p className="small muted">Your plot needs more than the largest pack. You can buy several packs; credits add up.</p>
       )}
-      {!stripeReady && <p className="small muted">Payments are not configured on this server yet.</p>}
+      {testPayments && (
+        <p className="small">
+          <b>Test site:</b> buying adds the credits right away. No payment is taken.
+        </p>
+      )}
+      {!stripeReady && !testPayments && <p className="small muted">Payments are not configured on this server yet.</p>}
       {devCredits && (
         <p className="small">
           <button
