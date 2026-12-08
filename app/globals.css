@@ -167,3 +167,6 @@ button.danger { background: var(--bad) !important; box-shadow: none !important; 
 @media (max-width: 760px) { .auth { grid-template-columns: 1fr; padding-top: 20px; } }
 .wall-wrap canvas.minimap { position: absolute; left: 10px; bottom: 10px; width: 140px; height: 140px; border: 1px solid rgba(160,150,255,0.45); border-radius: 6px; cursor: pointer; box-shadow: 0 6px 20px rgba(0,0,0,0.5); touch-action: none; }
 @media (max-width: 700px) { .wall-wrap canvas.minimap { width: 90px; height: 90px; top: 56px; bottom: auto; } }
+
+.free-turns { color: #3ecf8e; margin: 6px 0 0; }
+.free-turns b { color: #5fe3a8; }

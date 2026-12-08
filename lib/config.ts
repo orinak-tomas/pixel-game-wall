@@ -44,6 +44,15 @@ export function validPurchaseEur(eur: number): boolean {
 
 export const MAX_PLOT_PIXELS = 250_000;
 
+// Every new plot comes with free AI turns so the first game gets built without paying again.
+export const FREE_TURNS_PER_PIXEL = 3;
+export const MAX_FREE_TURNS = 100;
+
+/** Free AI turns that come with a plot of this many pixels. */
+export function freeTurnsForPixels(pixels: number): number {
+  return Math.min(MAX_FREE_TURNS, Math.max(0, pixels) * FREE_TURNS_PER_PIXEL);
+}
+
 export function unitsToCredits(units: number): string {
   const whole = Math.floor(units / UNITS_PER_CREDIT);
   const rest = units % UNITS_PER_CREDIT;

@@ -26,6 +26,7 @@ export default async function EditPage({ params }: { params: Promise<{ id: strin
         initialDraft={await currentDraftHtml(plot)}
         versions={versions}
         balanceUnits={user.balance_units}
+        freeTurnsLeft={plot.free_turns_left}
       />
     </main>
   );

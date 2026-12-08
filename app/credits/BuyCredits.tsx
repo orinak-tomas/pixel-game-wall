@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { api } from "../components/api";
-import { bonusPercent, creditsForEur, eurForCredits, MAX_PURCHASE_EUR, MIN_PURCHASE_EUR } from "@/lib/config";
+import { bonusPercent, creditsForEur, eurForCredits, freeTurnsForPixels, MAX_PURCHASE_EUR, MIN_PURCHASE_EUR } from "@/lib/config";
 
 type Props = {
   packages: number[];
@@ -71,6 +71,8 @@ export default function BuyCredits({ packages, stripeReady, testPayments = false
               <Bonus eur={eur} />
               <div className="small muted">
                 up to {credits} pixels (e.g. {side} × {side})
+                <br />
+                <span className="free-turns">+ {freeTurnsForPixels(side * side)} free AI turns</span>
                 <br />
                 or {credits * 3} AI turns
               </div>
