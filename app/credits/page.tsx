@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { getUser } from "@/lib/auth";
-import { devCreditsEnabled, PACKAGES, testPaymentsEnabled, unitsToCredits } from "@/lib/config";
+import { devCreditsEnabled, FREE_TURNS_PER_PIXEL, MAX_FREE_TURNS, PACKAGES, testPaymentsEnabled, unitsToCredits } from "@/lib/config";
 import { fulfillCheckout, getStripe } from "@/lib/stripe";
 import BuyCredits from "./BuyCredits";
 import PendingSelection from "./PendingSelection";
@@ -35,6 +35,10 @@ export default async function CreditsPage({ searchParams }: { searchParams: Prom
       <h1>Credits</h1>
       <p>
         You have <b>{unitsToCredits(user.balance_units)} credits</b>. 1 credit = 1 pixel or 3 AI turns.
+      </p>
+      <p className="free-turns">
+        🎁 Every plot you claim comes with <b>{FREE_TURNS_PER_PIXEL} free AI turns per pixel</b>, up to {MAX_FREE_TURNS} per plot, so the AI can build your game
+        without spending credits. Credits you don&apos;t spend on pixels buy extra turns.
       </p>
       {need > 0 && <p>Your selected plot needs <b>{need} more credit{need === 1 ? "" : "s"}</b>. You can buy exactly that below.</p>}
       {notice && <p className="success">{notice}</p>}

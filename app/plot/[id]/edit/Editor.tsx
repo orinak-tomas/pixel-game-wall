@@ -22,6 +22,7 @@ export default function Editor(props: {
   initialDraft: string | null;
   versions: Version[];
   balanceUnits: number;
+  freeTurnsLeft: number;
 }) {
   const router = useRouter();
   const { plot } = props;
@@ -32,6 +33,7 @@ export default function Editor(props: {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [balance, setBalance] = useState(props.balanceUnits);
+  const [freeTurns, setFreeTurns] = useState(props.freeTurnsLeft);
   const [title, setTitle] = useState(plot.title);
   const [color, setColor] = useState(plot.color);
   const [description, setDescription] = useState(plot.description);
@@ -54,11 +56,12 @@ export default function Editor(props: {
     setMessages((m) => [...m, { id: Date.now(), role: "user", content: text }]);
     setInput("");
     try {
-      const r = await api<{ summary: string; html: string; balance_units: number }>(`/api/plots/${plot.id}/chat`, { message: text });
+      const r = await api<{ summary: string; html: string; balance_units: number; free_turns_left: number }>(`/api/plots/${plot.id}/chat`, { message: text });
       setMessages((m) => [...m, { id: Date.now() + 1, role: "assistant", content: r.summary }]);
       setDraft(r.html);
       setFrameKey((k) => k + 1);
       setBalance(r.balance_units);
+      setFreeTurns(r.free_turns_left);
     } catch (err) {
       setError((err as Error).message);
       setMessages((m) => m.slice(0, -1));
@@ -150,13 +153,14 @@ export default function Editor(props: {
     }
   }
 
-  const turnsLeft = balance;
+  const turnsLeft = freeTurns + balance;
   return (
     <div className="grid2">
       <div>
         <h1 style={{ marginBottom: 4 }}>{plot.title}</h1>
         <p className="small muted" style={{ marginTop: 0 }}>
-          Plot {plot.w}×{plot.h} at ({plot.x}, {plot.y}) · {turnsLeft} AI turn{turnsLeft === 1 ? "" : "s"} left ·{" "}
+          Plot {plot.w}×{plot.h} at ({plot.x}, {plot.y}) · {turnsLeft} AI turn{turnsLeft === 1 ? "" : "s"} left
+          {freeTurns > 0 && <> ({freeTurns} free with this plot{balance > 0 ? `, ${balance} from credits` : ""})</>} ·{" "}
           <a href="/credits">buy credits</a>
           {plot.liveVersionId && (
             <>
@@ -172,7 +176,7 @@ export default function Editor(props: {
             {messages.length === 0 && (
               <div className="msg system">
                 Describe your game, for example: “a snake game where you eat falling stars, gets faster every 10 points”. Each message is one
-                AI turn (1/3 credit).
+                AI turn. {freeTurns > 0 ? `This plot has ${freeTurns} free turn${freeTurns === 1 ? "" : "s"}, used before your credits. After that a turn costs 1/3 credit.` : "A turn costs 1/3 credit."}
               </div>
             )}
             {messages.map((m) => (
