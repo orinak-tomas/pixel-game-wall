@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "./api";
-import { creditsForEur, eurForCredits } from "@/lib/config";
+import { creditsForEur, eurForCredits, FREE_TURNS_PER_PIXEL, freeTurnsForPixels, MAX_FREE_TURNS } from "@/lib/config";
 
 const WALL = 1000;
 
@@ -394,6 +394,7 @@ export default function Wall({ userId, balanceUnits, myPlotIds, packages }: Prop
   // Smallest buy that covers the plot, bonus credits included.
   const pack = missing > 0 ? eurForCredits(missing) : null;
   const leftoverTurns = pack === null ? 0 : balanceUnits + creditsForEur(pack) * 3 - cost * 3;
+  const freeTurns = freeTurnsForPixels(cost);
   const hoverFree =
     mode === "select" && cursor && !dragging && !hover && cursor.wx >= 0 && cursor.wy >= 0 && cursor.wx < WALL && cursor.wy < WALL;
 
@@ -427,7 +428,7 @@ export default function Wall({ userId, balanceUnits, myPlotIds, packages }: Prop
       />
       {dragging && sel && cursor && (
         <div className={`size-badge ${selBlocked ? "bad" : ""}`} style={{ left: cursor.sx + 16, top: cursor.sy + 16 }}>
-          <b>{sel.w} × {sel.h}</b> = {cost.toLocaleString("en-US")} px · <b>{eur(cost)}</b>
+          <b>{sel.w} × {sel.h}</b> = {cost.toLocaleString("en-US")} px · <b>{eur(cost)}</b> · {freeTurns} free AI turns
           {selBlocked && <div className="small">overlaps a taken plot</div>}
         </div>
       )}
@@ -453,7 +454,7 @@ export default function Wall({ userId, balanceUnits, myPlotIds, packages }: Prop
             <>
               <div className="buybox-title">Claim your spot</div>
               <p className="small muted" style={{ margin: "4px 0 10px" }}>
-                Click a pixel or drag over free pixels. Scroll to zoom, the map bottom-left jumps around the wall. <b>1 pixel = 1 €.</b>
+                Click a pixel or drag over free pixels. Scroll to zoom, the map bottom-left jumps around the wall. <b>1 pixel = 1 €.</b> Every plot comes with {FREE_TURNS_PER_PIXEL} free AI turns per pixel (up to {MAX_FREE_TURNS}).
               </p>
               <div className="small muted" style={{ marginBottom: 6 }}>Or start with a size:</div>
               <div className="presets">
@@ -475,16 +476,17 @@ export default function Wall({ userId, balanceUnits, myPlotIds, packages }: Prop
                 <span className="price">{eur(cost)}</span>
                 <span className="muted small">{cost.toLocaleString("en-US")} pixel{cost === 1 ? "" : "s"} = {cost.toLocaleString("en-US")} credit{cost === 1 ? "" : "s"}</span>
               </div>
+              <div className="free-turns small">🎁 Includes <b>{freeTurns} free AI turns</b> to build your game</div>
               {selBlocked ? (
                 <div className="error">Part of this area is taken. Move or shrink your selection.</div>
               ) : (
                 <ul className="buy-points small">
                   <li>Your name on these pixels, nobody else can buy them</li>
-                  <li>AI builds the game you describe</li>
+                  <li>AI builds the game you describe, the first {freeTurns} turn{freeTurns === 1 ? " is" : "s are"} free</li>
                   {userId === null && <li>Credits from {packages[0]} €, bigger buys get bonus credits, leftovers pay for AI turns</li>}
                   {userId !== null && missing > 0 && pack !== null && (
                     <li>
-                      Buying {pack} € covers it{leftoverTurns > 0 ? ` and leaves ${leftoverTurns} AI turns` : ""}
+                      Buying {pack} € covers it{leftoverTurns > 0 ? ` and leaves ${leftoverTurns} extra AI turns` : ""}
                     </li>
                   )}
                 </ul>

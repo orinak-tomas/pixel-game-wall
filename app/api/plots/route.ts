@@ -3,7 +3,7 @@ import { q, tx } from "@/lib/db";
 import { handle, HttpError, json, requireUser } from "@/lib/http";
 import { spendUnits } from "@/lib/credits";
 import { RATING_COLS } from "@/lib/gameMeta";
-import { MAX_PLOT_PIXELS, UNITS_PER_PIXEL, WALL_SIZE } from "@/lib/config";
+import { freeTurnsForPixels, MAX_PLOT_PIXELS, UNITS_PER_PIXEL, WALL_SIZE } from "@/lib/config";
 
 export const dynamic = "force-dynamic";
 
@@ -29,7 +29,7 @@ const Body = z.object({
   h: z.number().int().min(1),
 });
 
-/** Buy a rectangle of free pixels with credits. */
+/** Buy a rectangle of free pixels with credits. The plot comes with free AI turns. */
 export const POST = handle(async (req: Request) => {
   const user = await requireUser();
   const parsed = Body.safeParse(await req.json());
@@ -47,8 +47,8 @@ export const POST = handle(async (req: Request) => {
     );
     if (overlap.rowCount) throw new HttpError(409, "Some of these pixels were just taken. Pick another spot.");
     const ins = await c.query<{ id: number }>(
-      "insert into plots (owner_id, x, y, w, h) values ($1, $2, $3, $4, $5) returning id",
-      [user.id, x, y, w, h],
+      "insert into plots (owner_id, x, y, w, h, free_turns_left) values ($1, $2, $3, $4, $5, $6) returning id",
+      [user.id, x, y, w, h, freeTurnsForPixels(w * h)],
     );
     const plotId = ins.rows[0].id;
     await spendUnits(c, user.id, w * h * UNITS_PER_PIXEL, "plot", String(plotId));

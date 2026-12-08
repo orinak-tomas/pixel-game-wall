@@ -34,7 +34,7 @@ export const POST = handle(async (req: Request) => {
           unit_amount: eur * 100,
           product_data: {
             name: credits > eur ? `${credits} credits (${credits - eur} bonus)` : `${credits} credits`,
-            description: "Pixel Game Wall credits: 1 credit = 1 pixel or 3 AI turns. Not refundable or cashable.",
+            description: "Pixel Game Wall credits: 1 credit = 1 pixel or 3 AI turns. Every plot includes 3 free AI turns per pixel (up to 100). Not refundable or cashable.",
           },
         },
       },

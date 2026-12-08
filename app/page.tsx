@@ -134,7 +134,7 @@ export default async function Home() {
             <li><b>No coding needed.</b> You describe it, AI writes the game.</li>
             <li><b>It&apos;s yours.</b> Your name is on the plot, and nobody else can buy those pixels.</li>
             <li><b>Real players.</b> Everyone who visits the wall can find, play and rate your game.</li>
-            <li><b>Keep improving.</b> Leftover credits buy AI turns (3 per credit) for new versions.</li>
+            <li><b>Free AI turns included.</b> Every plot comes with 3 free AI turns per pixel (up to 100). Leftover credits buy more (3 per credit).</li>
           </ul>
         </div>
       </section>
@@ -143,7 +143,7 @@ export default async function Home() {
         <h2>Questions</h2>
         <details>
           <summary>How much does it cost?</summary>
-          <p className="muted">1 pixel costs 1 credit, and 1 credit costs 1 €. Credits come in packs from {PACKAGES[0]} € or any amount you choose, and bigger buys get bonus credits (10 € gives 11 credits, 50 € gives 60). A 5 × 5 plot is 25 €. Credits you don&apos;t spend on pixels pay for AI turns: 1 credit = 3 turns.</p>
+          <p className="muted">1 pixel costs 1 credit, and 1 credit costs 1 €. Credits come in packs from {PACKAGES[0]} € or any amount you choose, and bigger buys get bonus credits (10 € gives 11 credits, 50 € gives 60). A 5 × 5 plot is 25 €. Every plot includes 3 free AI turns per pixel, up to 100, so your first game costs nothing extra. Credits you don&apos;t spend on pixels pay for more AI turns: 1 credit = 3 turns.</p>
         </details>
         <details>
           <summary>How small can my plot be?</summary>
@@ -151,7 +151,7 @@ export default async function Home() {
         </details>
         <details>
           <summary>What if I don&apos;t like what the AI made?</summary>
-          <p className="muted">Tell it what to change, as many times as you have turns for. Nothing goes live until you press publish, and you can roll back to an older version.</p>
+          <p className="muted">Tell it what to change, as many times as you have turns for. Your plot&apos;s free turns are used first. Nothing goes live until you press publish, and you can roll back to an older version.</p>
         </details>
         <details>
           <summary>Can I get my money back?</summary>

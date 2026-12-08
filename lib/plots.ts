@@ -17,10 +17,11 @@ export type Plot = {
   description: string;
   categories: string[];
   logo_updated_at: string | null;
+  free_turns_left: number;
 };
 
 export async function getPlot(id: number): Promise<Plot | null> {
-  const rows = await q<Plot>("select id, owner_id, x, y, w, h, title, color, live_version_id, hidden, plays, description, categories, logo_updated_at from plots where id = $1", [id]);
+  const rows = await q<Plot>("select id, owner_id, x, y, w, h, title, color, live_version_id, hidden, plays, description, categories, logo_updated_at, free_turns_left from plots where id = $1", [id]);
   return rows[0] ?? null;
 }
 

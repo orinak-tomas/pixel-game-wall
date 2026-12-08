@@ -110,3 +110,10 @@ create table if not exists ratings (
   primary key (plot_id, user_id)
 );
 create index if not exists ratings_plot on ratings (plot_id);
+
+-- Free AI turns that come with a plot (added Dec 2026): 3 per pixel, at most 100.
+-- Used before the owner's credits. Plots that existed before this get them too (one-time backfill).
+alter table plots add column if not exists free_turns_left integer;
+update plots set free_turns_left = least(100, w * h * 3) where free_turns_left is null;
+alter table plots alter column free_turns_left set default 0;
+alter table plots alter column free_turns_left set not null;
